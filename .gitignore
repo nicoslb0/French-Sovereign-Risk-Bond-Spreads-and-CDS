@@ -1,0 +1,13 @@
+# Raw downloads: not redistributed (see data/README.md)
+data/raw/*
+!data/raw/.gitkeep
+
+# Generated outputs (recreate with scripts/run_all.R)
+output/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj.user
+.DS_Store

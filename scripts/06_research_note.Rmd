@@ -1,0 +1,323 @@
+---
+title: "Two prices of French sovereign risk"
+subtitle: "Bond spreads, CDS and the October 2026 episode — a descriptive and price-discovery study"
+author: "Nikolaos Lamprou<br><span style='font-size:0.85em;color:#555'>PMO Financial and Operations Analyst, National Bank of Greece<br>MSc Business Economics with Analytical Methods, Athens University of Economics and Business (AUEB)</span>"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: false
+    number_sections: true
+    theme: flatly
+    self_contained: true
+---
+
+```{r setup, include = FALSE}
+# ------------------------------------------------------------
+# 06_research_note.Rmd
+# Renders the note from YOUR locally computed results.
+# Run 05_sovereign_risk_study.R first, then:
+#   rmarkdown::render(".../scripts/06_research_note.Rmd",
+#     output_dir = OUT_STUDY)   # or simply run run_all.R
+# Every number in the text below is read from study_results.rds.
+# ------------------------------------------------------------
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = "center", out.width = "100%")
+source(file.path(if (basename(getwd()) == "scripts") ".." else ".", "scripts", "00_config.R"))
+STUDY <- OUT_STUDY
+ev_file <- file.path(OUT_EVENT, "event_reactions.csv")
+events <- if (file.exists(ev_file)) read.csv(ev_file) else NULL
+r <- readRDS(file.path(STUDY, "study_results.rds"))
+fig <- function(name) file.path(STUDY, "figures", name)
+
+f1 <- function(x) formatC(x, format = "f", digits = 1, big.mark = ",")
+f0 <- function(x) formatC(x, format = "f", digits = 0, big.mark = ",")
+f2 <- function(x) formatC(x, format = "f", digits = 2)
+pct <- function(x) paste0(f0(100 * x), "%")
+kable2 <- function(x, ...) knitr::kable(x, row.names = FALSE, ...)
+peq <- function(p) ifelse(p < 0.001, "< 0.001", paste("=", formatC(p, format = "f", digits = 3)))
+pv <- function(p) ifelse(p < 0.001, "< 0.001", formatC(p, format = "f", digits = 3))
+dmy <- function(d) format(as.Date(d), "%d %B %Y")
+sgn <- function(x) ifelse(x >= 0, paste0("+", f1(x)), f1(x))
+
+lt <- r$latest
+lc <- r$level_context
+pk <- r$peaks
+an <- r$anatomy
+an_get <- function(ep, k, col) an[an$episode == ep & an$observations == k, col]
+cm <- r$comove
+cm_get <- function(p, col) cm[cm$period == p, col]
+g <- r$granger
+g_get <- function(s, h, col) g[g$sample == s & g$hypothesis == h, col]
+rb <- r$robust
+co <- r$cointegration
+st <- r$stale
+
+peak11_clean <- pk[pk$episode == "2011-12, excl. flagged days", ]
+peak11_all   <- pk[pk$episode == "2011-12, all days", ]
+peak26       <- pk[pk$episode == "2026, all days", ]
+
+active <- !is.na(r$active_start)
+wa <- "Weekly, active-quote sample"
+cds_sp <- "cds helps predict spread"; sp_cds <- "spread helps predict cds"
+
+wa_cds_p  <- g_get(wa, cds_sp, "holm_p")
+wa_sp_p   <- g_get(wa, sp_cds, "holm_p")
+wa_ok     <- g_get(wa, cds_sp, "residuals_ok")
+wf_cds_p  <- g_get("Weekly, full CDS sample", cds_sp, "holm_p")
+wf_sp_p   <- g_get("Weekly, full CDS sample", sp_cds, "holm_p")
+r1 <- rb[startsWith(rb$sample, "R1"), ]; r2 <- rb[startsWith(rb$sample, "R2"), ]
+r1_p <- r1$hac_p_value[r1$hypothesis == cds_sp]; r1_ok <- r1$residuals_ok[1]
+r2_p <- r2$hac_p_value[r2$hypothesis == cds_sp]; r2_ok <- r2$residuals_ok[1]
+
+lead_found <- active && wa_cds_p < 0.05 && wa_ok
+lead_robust <- lead_found && r1_p < 0.05 && r1_ok && r2_p < 0.05 && r2_ok
+any_coint <- any(co$reject_r0 & !co$reject_r1)
+
+higher <- r$top_days[r$top_days$sp_bp > peak26$sp_bp & !r$top_days$reversal_flag, ]
+higher_items <- paste0(format(higher$date, "%d %b %Y"), " (", f1(higher$sp_bp), " bp)")
+higher_txt <- if (length(higher_items) > 1) paste(paste(head(higher_items, -1), collapse = ", "), "and", tail(higher_items, 1)) else higher_items
+
+ip_sentence <- if (!is.null(r$macro)) {
+  ipl <- r$macro$ip_latest; bd <- ipl[ipl$activity == "B-D", ]
+  q <- bd$three_on_three_pct; mth <- format(as.Date(bd$date), "%B %Y")
+  trend <- if (abs(q) < 0.5) "was broadly flat" else if (q < 0) paste0("weakened (", f1(q), "% over the latest three months against the previous three)") else paste0("strengthened (+", f1(q), "% over the latest three months against the previous three)")
+  paste0("French industrial production ", trend, " through ", mth, ". These data still end before the October market move, so they cannot show any effect it may have had.")
+} else ""
+
+ep <- r$episode_days
+ep_first <- ep[1, ]; ep_max <- ep[which.max(ep$sp_bp), ]
+```
+
+<div style="font-size:0.9em;color:#444;border:1px solid #d6dedc;padding:10px 14px;margin:0 0 18px 0">
+**Independent personal analysis.** This note was prepared in a personal capacity, outside my role at National Bank of Greece. The views, methods and any errors are my own. They do not represent the views, positions or research of National Bank of Greece or any of its affiliates, and the bank has not reviewed or endorsed this work. The note uses only publicly available data and no internal or confidential information. It is for academic and informational purposes only and is not investment advice, a recommendation or an offer to buy or sell any security.
+</div>
+
+<div style="background:#eef4f2;padding:14px 18px;border-left:4px solid #156f63;margin:10px 0 24px 0">
+**Summary.**
+The French–German 10-year yield differential peaked at **`r f1(peak26$sp_bp)` bp** on `r dmy(peak26$date)`.
+In a daily sample starting in `r format(r$bond_sample[1], "%B %Y")`, and after setting aside isolated one-day data reversals, that level has been exceeded only on `r higher_txt`.
+`r if (!is.null(events) && any(events$measure == "Spread (bp)" & events$status == "Complete")) { e <- events[events$measure == "Spread (bp)", ][1, ]; paste0("On the first trading day after the Moody's rating review (", dmy(e$effective_date), ") the spread narrowed by ", f1(abs(e$day0_bp)), " bp. ") } else ""`By `r dmy(lt$date)` it stood at `r f1(lt$sp_bp)` bp, still far above its level a year earlier.
+The 2026 widening differs in its anatomy from 2011: it came mainly from **rising French yields**, not falling Bund yields.
+Bond spreads and 5-year CDS moved together far more closely from `r if (active) format(r$active_start, "%Y") else "2025"` than before, but the earlier CDS data are too stale for reliable tests.
+`r if (lead_found) paste0("In the reliable sample, weekly CDS changes helped predict subsequent bond-spread changes, ", if (lead_robust) "and this survives the robustness checks." else "but the result depends heavily on the September–October 2026 episode and does not pass all robustness checks, so it is provisional.") else "No robust lead–lag relation between the two markets is found."`
+`r if (!any_coint) "No stable long-run equilibrium between the two prices is detected." else ""`
+`r ip_sentence`
+</div>
+
+# Motivation
+
+Sovereign credit risk can be priced in two markets: in government bonds, through the yield over a benchmark, and in credit default swaps, which pay out if the sovereign defaults. In principle both measure the same risk. In practice they differ in maturity, liquidity, currency and who trades them, and the literature finds that price discovery can occur in either market depending on the country and period (Blanco, Brennan and Marsh, 2005; Palladini and Portes, 2011; Gyntelberg et al., 2013; Fontana and Scheicher, 2016).
+
+My bachelor's thesis, *Credit Default Swaps in the US and the EU* (Athens, 2025), reviewed this literature. The widening of French spreads in autumn 2026 offers a live case to revisit three questions with public data:
+
+1. How unusual is the current spread, once data errors are handled?
+2. Which leg of the spread moved, French yields or German yields?
+3. Did the CDS market and the bond market move together, and did either one lead?
+
+The study is descriptive. It does not forecast default, identify causes or imply a trading strategy.
+
+# Data and audit
+
+```{r data-table}
+d <- data.frame(
+  Series = c("French 10-year yield", "German 10-year yield", "France 5-year sovereign CDS"),
+  Source = c("Banque de France, TEC10 (constant-maturity index)",
+             "Deutsche Bundesbank, 10-year federal security yield",
+             "Investing.com, France 5Y USD CDS"),
+  Period = c(paste(format(r$bond_sample, "%b %Y"), collapse = " – "),
+             paste(format(r$bond_sample, "%b %Y"), collapse = " – "),
+             paste(format(r$cds_sample, "%b %Y"), collapse = " – "))
+)
+kable2(d, caption = "Data sources (bond period shows the matched French–German sample).")
+```
+
+The spread is the French yield minus the German yield, in basis points, on dates when both are available (`r f0(r$n_bonds)` days). The two yields come from different institutions and are not necessarily observed at the same time of day.
+
+**One-day reversals.** `r nrow(r$flagged)` days show a jump of at least `r r$parameters$SPIKE_BP` bp that reverses the next day. These look like timing mismatches or data errors rather than market moves. They are flagged and kept, and every historical comparison is reported with and without them.
+
+```{r flagged}
+fl <- r$flagged
+fl$date <- format(fl$date)
+names(fl) <- c("Date", "French yield (%)", "German yield (%)", "Spread (bp)", "Day before (bp)", "Day after (bp)")
+kable2(fl, digits = 2, caption = "Flagged one-day reversals")
+```
+
+**CDS quote quality.** For a market price, the CDS series is unusually static. In `r st$year[which.max(st$unchanged_share)]`, the quote was identical to the previous day on `r pct(max(st$unchanged_share))` of days, with one unchanged run of `r max(st$longest_unchanged_run)` days. Stale quotes bias lead–lag tests, because a price that updates late will appear to *follow* the other market. The rule fixed in advance was to treat CDS data as active from the first year after which every year has fewer than `r pct(r$parameters$STALE_THRESHOLD)` unchanged days. `r if (active) paste0("That gives an active-quote sample starting on ", dmy(r$active_start), ".") else "No year qualifies, so all CDS tests are reported as unreliable."`
+
+```{r fig-stale, fig.cap = "Figure 1. Share of days with an unchanged CDS quote"}
+knitr::include_graphics(fig("f4_cds_staleness.png"), rel_path = FALSE)
+```
+
+# The level in historical context
+
+```{r fig-level, fig.cap = "Figure 2. The French–German 10-year differential, daily"}
+knitr::include_graphics(fig("f1_spread_history.png"), rel_path = FALSE)
+```
+
+On `r dmy(lt$date)` the spread was `r f1(lt$sp_bp)` bp, at the `r f1(lc$percentile[1])`th percentile of all days in the sample. The sample's highest reading, `r f1(peak11_all$sp_bp)` bp on `r dmy(peak11_all$date)`, is one of the flagged reversals. Excluding flagged days, the 2011–12 peak is `r f1(peak11_clean$sp_bp)` bp on `r dmy(peak11_clean$date)`, and the 2026 peak so far is `r f1(peak26$sp_bp)` bp on `r dmy(peak26$date)`.
+
+So the accurate comparison is not "about 50 bp below 2011", which is what the raw maximum suggests. In this dataset the October 2026 peak is **comparable to the highest days of November 2011**.
+
+```{r top-days}
+td <- r$top_days
+td$date <- format(td$date)
+td$reversal_flag <- ifelse(td$reversal_flag, "Flagged", "")
+names(td) <- c("Date", "French yield (%)", "German yield (%)", "Spread (bp)", "Note")
+kable2(td, digits = 2, caption = "The ten highest daily readings")
+```
+
+# Anatomy: which yield moved?
+
+The spread change is, by construction, the French yield change minus the German yield change. Splitting it shows whether a widening reflects France or Germany.
+
+```{r fig-anatomy, fig.cap = "Figure 3. Decomposition of the spread change before each episode's peak"}
+knitr::include_graphics(fig("f2_episode_anatomy.png"), rel_path = FALSE)
+```
+
+In the 60 observations before the November 2011 peak, the spread widened by `r f1(an_get("2011", 60, "spread_change_bp"))` bp. French yields rose `r f1(an_get("2011", 60, "french_change_bp"))` bp while German yields **fell** `r f1(abs(an_get("2011", 60, "german_change_bp")))` bp, consistent with a flight towards Bunds during the euro-area crisis.
+
+In the 60 observations before the October 2026 peak, the spread widened by `r f1(an_get("2026", 60, "spread_change_bp"))` bp. French yields rose `r f1(an_get("2026", 60, "french_change_bp"))` bp, and German yields **rose** too, by `r f1(an_get("2026", 60, "german_change_bp"))` bp. Over a full year (250 observations), French yields are up `r f1(an_get("2026", 250, "french_change_bp"))` bp against `r sgn(an_get("2026", 250, "german_change_bp"))` bp for Germany.
+
+`r if (an_get("2026", 20, "german_change_bp") < 0) paste0("The final four weeks differ: in the 20 observations to the peak, German yields fell ", f1(abs(an_get("2026", 20, "german_change_bp"))), " bp while French yields rose ", f1(an_get("2026", 20, "french_change_bp")), " bp, so a safe-haven element appears late in the episode.") else ""`
+
+The comparison does not identify causes. It does show that, over three months and a year, the 2026 widening was mainly a repricing of French debt rather than a Bund-driven flight to safety.
+
+```{r anatomy-table}
+at <- an[, c("episode", "start_date", "end_date", "observations",
+             "spread_change_bp", "french_change_bp", "german_change_bp")]
+names(at) <- c("Episode", "From", "To", "Obs.", "Spread (bp)", "French yield (bp)", "German yield (bp)")
+kable2(at, digits = 1, caption = "Spread decomposition by window")
+```
+
+# Bonds and CDS: do they tell the same story?
+
+```{r fig-levels, fig.cap = "Figure 4. Bond spread and CDS, daily levels"}
+knitr::include_graphics(fig("f3_spread_vs_cds.png"), rel_path = FALSE)
+```
+
+The two series are not directly comparable in level. The CDS is a 5-year contract quoted in US dollars against default, while the spread is a 10-year euro yield gap against Germany. That gap also includes liquidity, Bund scarcity and maturity effects. The co-movement of their *changes* is still informative.
+
+```{r comove}
+ct <- cm[, c("period", "from", "to", "weeks", "correlation", "beta_spread_on_cds", "beta_hac_se", "r_squared")]
+names(ct) <- c("Sample", "From", "To", "Weeks", "Correlation", "Beta", "HAC s.e.", "R²")
+kable2(ct, digits = 2, caption = "Weekly changes: spread regressed on CDS (Newey–West standard errors)")
+```
+
+```{r fig-scatter, fig.cap = "Figure 5. Weekly changes, by period", out.width = "80%"}
+if (file.exists(fig("f5_weekly_changes.png"))) knitr::include_graphics(fig("f5_weekly_changes.png"), rel_path = FALSE)
+```
+
+`r if (active) paste0("In the active-quote sample, the correlation of weekly changes is ", f2(cm_get("Active-quote sample", "correlation")), ", against ", f2(cm_get("Before active-quote sample", "correlation")), " before it. A 1 bp weekly rise in CDS was associated with a ", f1(cm_get("Active-quote sample", "beta_spread_on_cds")), " bp rise in the bond spread on average. The weak earlier relation largely reflects the stale CDS quotes, so it should not be read as evidence that the markets were disconnected.") else ""`
+
+```{r fig-roll, fig.cap = "Figure 6. Rolling sensitivity and correlation of weekly changes"}
+if (file.exists(fig("f7_rolling_beta.png"))) knitr::include_graphics(fig("f7_rolling_beta.png"), rel_path = FALSE)
+```
+
+In the most recent episode, between `r dmy(ep_first$date)` and `r dmy(ep_max$date)`, the spread moved from `r f1(ep_first$sp_bp)` to `r f1(ep_max$sp_bp)` bp and the CDS from `r f1(ep_first$cds5y)` to `r f1(ep_max$cds5y)` bp.
+
+# Lead–lag: does one market move first?
+
+**Method.** A two-variable vector autoregression in weekly changes (end-of-week observations), with the lag length chosen by BIC. Granger tests use Newey–West covariance, p-values are Holm-adjusted across all tests, and a Ljung–Box check on residuals decides whether a result is treated as reliable. Daily results are shown for comparison.
+
+```{r granger}
+gt <- g[, c("sample", "observations", "lag_order", "hypothesis", "hac_F", "hac_p_value", "holm_p", "ljung_box_p", "residuals_ok")]
+gt$hac_p_value <- pv(gt$hac_p_value); gt$holm_p <- pv(gt$holm_p); gt$ljung_box_p <- pv(gt$ljung_box_p)
+gt$residuals_ok <- ifelse(gt$residuals_ok, "Pass", "Fail")
+names(gt) <- c("Sample", "Obs.", "Lags", "Hypothesis", "HAC F", "p", "Holm p", "Ljung–Box p", "Residuals")
+kable2(gt, digits = 2, caption = "Granger predictability tests")
+```
+
+`r if (active) paste0("**Full CDS sample (weekly).** Neither direction is significant (Holm p ", peq(wf_cds_p), " and Holm p ", peq(wf_sp_p), "). Because most of this sample has stale CDS quotes, it is a weak test.") else ""`
+
+`r if (active) paste0("**Active-quote sample (weekly).** ", if (wa_cds_p < 0.05) "CDS changes help predict the following weeks' spread changes" else "There is weak evidence that CDS changes predict the following weeks' spread changes (raw p ", peq(g_get(wa, cds_sp, "hac_p_value")), "), but it is not significant once p-values are adjusted for the number of tests", " (Holm p ", peq(wa_cds_p), "), while spread changes do not significantly predict CDS changes (Holm p ", peq(wa_sp_p), "). The residual check ", if (wa_ok) "passes" else "fails", ". The lagged CDS coefficients sum to ", f2(r$lag_sum$sum_cds_lag_coefficients), " (HAC s.e. ", f2(r$lag_sum$hac_se), ").") else ""`
+
+**Robustness.** Two checks were fixed in advance.
+
+```{r robust}
+if (!is.null(rb)) {
+  rt <- rb[, c("sample", "observations", "lag_order", "hypothesis", "hac_p_value", "ljung_box_p", "residuals_ok")]
+  rt$hac_p_value <- pv(rt$hac_p_value); rt$ljung_box_p <- pv(rt$ljung_box_p)
+  rt$residuals_ok <- ifelse(rt$residuals_ok, "Pass", "Fail")
+  names(rt) <- c("Check", "Obs.", "Lags", "Hypothesis", "p", "Ljung–Box p", "Residuals")
+  kable2(rt, digits = 2, caption = "Robustness of the weekly active-quote result")
+}
+```
+
+`r if (!lead_found) "Because the main result is not significant after adjustment, the two checks below are reported for completeness only." else ""`
+
+- **Excluding September–October 2026 (R1):** p `r peq(r1_p)` for CDS predicting the spread, with residuals that `r if (r1_ok) "pass" else "fail"` the check. `r if (lead_found) { if (r1_p >= 0.05) "The predictive relation is therefore concentrated in the recent stress episode." else "The relation is present before the episode." } else ""`
+- **CDS sampled one trading day earlier (R2):** p `r peq(r2_p)`, residuals `r if (r2_ok) "pass" else "fail"`. `r if (lead_found) { if (r2_p < 0.05) "The lead does not appear to come only from CDS quotes being stamped later in the day than bond yields." else "Once the timing difference is removed, the lead disappears, which points to a timing artefact." } else ""`
+
+**Long-run relation.** A Johansen trace test `r if (any_coint) "finds" else "does not find"` a cointegrating relation between the levels at the 5% level (trace statistic for r = 0: `r paste(f1(co$trace_r0), collapse = " and ")` against a critical value of `r f1(co$cv5_r0[1])`). `r if (!any_coint) "Without a stable equilibrium, a VECM or information-share analysis is not justified, so none is reported." else ""`
+
+**Reading.** `r if (lead_robust) "In this sample, the CDS market tended to move first." else if (lead_found) "There is some evidence that CDS moved first during the recent stress, in line with studies that find price discovery in CDS for some sovereigns. But it rests on a short sample (under two years of weekly data), it is concentrated in a single episode, and the robustness models do not pass the residual checks. It is a hypothesis to retest, not a finding." else "The data do not show that either market consistently moves first."`
+
+```{r events-section, results = "asis"}
+if (!is.null(events) && nrow(events)) {
+  cat("# Market reaction around dated events\n\n")
+  cat("Changes are measured from the close before each event's effective trading day. They include all news in the window, not only the event. 'Trailing sd' scales each move by the volatility of the preceding 250 trading days.\n\n")
+  et <- events[, c("event", "effective_date", "measure", "pre_event_5d_bp", "day0_bp",
+                   "day0_in_trailing_sd", "five_day_bp", "status")]
+  names(et) <- c("Event", "Effective date", "Measure", "5 days before (bp)", "Day 0 (bp)",
+                 "Day 0 (trailing sd)", "5-day (bp)", "Status")
+  print(kable2(et, digits = 1, caption = "Event reactions"))
+  if (any(events$status != "Complete")) {
+    cat("\n\n*Some event windows are not yet covered by the data in this edition, so they are shown as pending rather than estimated.*\n\n")
+  }
+}
+```
+
+# Real-economy backdrop
+
+```{r fig-macro, fig.cap = "Figure 7. Industrial production and the monthly spread"}
+if (file.exists(fig("f6_real_economy.png"))) knitr::include_graphics(fig("f6_real_economy.png"), rel_path = FALSE)
+```
+
+```{r macro-text, results = "asis"}
+if (!is.null(r$macro)) {
+  ipl <- r$macro$ip_latest
+  bd <- ipl[ipl$activity == "B-D", ]; mf <- ipl[ipl$activity == "C", ]
+  cat(sprintf(
+    "In %s (latest Eurostat month), total industry was %s%% on the month and manufacturing %s%%. Over the latest three months, output was %s%% (total industry) and %s%% (manufacturing) against the previous three. The production data end before the October market episode, so they cannot show any effect it may have. Earlier local-projection work on monthly data found only weak, specification-sensitive associations between spread changes and later production, and no forecasting gain after multiple-testing correction.",
+    format(as.Date(bd$date), "%B %Y"), sgn(bd$mom_pct), sgn(mf$mom_pct),
+    sgn(bd$three_on_three_pct), sgn(mf$three_on_three_pct)))
+}
+```
+
+# What this study does and does not show
+
+**It shows** that:
+
+- in this dataset the October 2026 spread is comparable to the highest days of 2011, once one-day data errors are handled;
+- the 2026 widening came mainly from French yields rising, unlike 2011;
+- bond spreads and CDS have moved closely together since `r if (active) format(r$active_start, "%Y") else "2025"`.
+
+**It does not show:**
+
+- default probabilities, or that a crisis is likely;
+- why yields moved, such as fiscal, political or rating news;
+- a tradable CDS–bond basis, because maturities, currencies and benchmarks differ;
+- a robust, general lead of one market over the other;
+- any effect on the real economy, because production data end in `r if (!is.null(r$macro)) format(max(r$macro$ip_series$date), "%B %Y") else "the latest available month"`.
+
+**Main limitations.** Different data vendors and observation times; a free CDS source with stale quotes for most of its history; a short reliable CDS sample; and data as currently revised rather than real-time vintages.
+
+# Conclusion
+
+Looking past the headline level helps. The October 2026 French–German spread is high by any historical standard in this sample. Unlike in 2011, it reflects French debt being repriced rather than investors crowding into Bunds. `r b_a <- cm_get("Active-quote sample", "beta_spread_on_cds"); se_a <- cm_get("Active-quote sample", "beta_hac_se"); if (active && b_a - 1.96 * se_a > 1) paste0("The CDS market tells a similar story in direction but not in size: since ", format(r$active_start, "%Y"), ", each basis point of CDS widening has come with about ", f1(b_a), " bp of spread widening, which is consistent with the bond spread also pricing something beyond default risk.") else "The CDS market moved in the same direction as the bond spread."` Whether CDS reliably moves first is still open. A longer sample of active CDS quotes, a maturity-matched bond measure and synchronised intraday data would be needed to answer it.
+
+# References {-}
+
+- Blanco, R., Brennan, S. and Marsh, I. W. (2005). An empirical analysis of the dynamic relation between investment-grade bonds and credit default swaps. *Journal of Finance*, 60(5), 2255–2281.
+- Fontana, A. and Scheicher, M. (2016). An analysis of euro area sovereign CDS and their relation with government bonds. *Journal of Banking & Finance*, 62, 126–140.
+- Gonzalo, J. and Granger, C. W. J. (1995). Estimation of common long-memory components in cointegrated systems. *Journal of Business & Economic Statistics*, 13(1), 27–35.
+- Gyntelberg, J., Hördahl, P., Ters, K. and Urban, J. (2013). Intraday dynamics of euro area sovereign CDS and bonds. BIS Working Paper No. 423.
+- Johansen, S. (1991). Estimation and hypothesis testing of cointegration vectors in Gaussian vector autoregressive models. *Econometrica*, 59(6), 1551–1580.
+- Lamprou, N. (2025). *Credit Default Swaps in the US and the EU*. Bachelor's thesis, Athens University of Economics and Business.
+- Newey, W. K. and West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica*, 55(3), 703–708.
+- Palladini, G. and Portes, R. (2011). Sovereign CDS and bond pricing dynamics in the euro-area. NBER Working Paper No. 17586.
+
+# Appendix: reproducibility {-}
+
+All calculations were run locally in R from the original downloads, using `run_all.R` (scripts `00_config.R` to `06_research_note.Rmd`). Fixed parameters: reversal threshold `r r$parameters$SPIKE_BP` bp; CDS staleness threshold `r pct(r$parameters$STALE_THRESHOLD)`; maximum lags `r r$parameters$MAX_LAG_WEEKLY` (weekly) and `r r$parameters$MAX_LAG_DAILY` (daily); Ljung–Box lags `r r$parameters$LB_LAGS`; significance level `r r$parameters$ALPHA`. Research cut-off: `r dmy(r$as_of)`. Results computed on `r format(r$created, "%d %B %Y %H:%M")`. *Independent personal analysis, prepared outside my role at National Bank of Greece. It does not represent the views of the bank. Public data only; not investment advice.*
