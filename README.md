@@ -13,7 +13,7 @@ A descriptive and price-discovery study of French sovereign risk, comparing the 
 
 <br clear="right">
 
-## Key findings
+## Key findings (November edition, data to 13 November 2026)
 
 | | Finding |
 |---|---|
@@ -36,6 +36,47 @@ A descriptive and price-discovery study of French sovereign risk, comparing the 
   <img src="docs/figures/f3_spread_vs_cds.png" width="49%" alt="Spread and CDS levels">
   <img src="docs/figures/f7_rolling_beta.png" width="49%" alt="Rolling beta and correlation">
 </p>
+
+## December 2026 update: ratings, recession risk and the spread
+
+*Data to 7 December 2026. The November findings above are kept as published; this section adds the events since.*
+
+Between September and November 2026, France received a downgrade from Scope, a review without action from Moody's, and negative outlooks from Fitch and S&P, while GDP fell in two of the first three quarters. The update asks: **did the spread react to these announcements, or had markets already moved?**
+
+| Event (effective date) | Spread, 5 days before | Day 0 | 5 days after | CDS, day 0 |
+|---|---:|---:|---:|---:|
+| Scope: downgrade to A+ (21 Sep) | +7.0 bp | +2.3 | +8.6 | +3.6 |
+| Moody's: no action (26 Oct) | +34.4 | **−15.4** | −12.8 | −7.9 |
+| INSEE: Q3 GDP flash −0.1% (30 Oct) | −21.2 | +5.6 | −5.2 | +6.7 |
+| Fitch: outlook to negative (2 Nov) | −12.8 | +0.9 | −5.1 | −3.4 |
+| INSEE: Q3 GDP revised to −0.2% (27 Nov) | −0.9 | −4.4 | −20.2 | −3.9 |
+| S&P: outlook to negative (30 Nov) | −10.3 | **−6.0** | −12.3 | −2.0 |
+
+**What it shows**
+- **Markets moved before the agencies.** The spread rose by about 100 bp between July and its 174.6 bp peak on 22 October, mostly while only one agency had acted.
+- **The largest reaction was to a non-event.** The spread widened 34 bp ahead of Moody's review, then fell 15 bp when Moody's did not downgrade.
+- **The last outlook changes met a falling spread.** S&P completed a negative outlook at all three large agencies on 27 November; on the next trading day the spread narrowed 6 bp, and by 7 December it stood at 126.9 bp, 48 bp below the peak.
+- **New growth news mattered more than expected rating news.** The Q3 flash moved the spread +5.6 bp on the day; the later revision to −0.2%, once weakness was known, coincided with a narrowing.
+- **Bonds and CDS, updated.** In the active-quote sample (2025–26), weekly changes have a correlation of 0.84. Lagged CDS changes help predict daily spread changes (Holm-adjusted p < 0.001), but the regression residuals fail Ljung–Box tests and the weekly test is not significant after the Holm correction (p = 0.11). There is still no cointegration.
+
+**Caveat:** each window contains all the news of those days (in late November: a presidential-race poll, weak US labour data and foreign buying of French bonds). Six events document timing; they do not estimate an average rating effect.
+
+<p align="center">
+  <img src="docs/figures/f8_dec_update_events_gdp.png" width="85%" alt="Spread in 2026 with rating actions and GDP releases, and quarterly GDP">
+</p>
+
+### Real effects: does France-specific stress precede weaker activity?
+
+A companion script (`macro/france_spread_followup_v4.r`) estimates local projections on monthly data, October 2004 – September 2026 (Eurostat yields extended with ECB data, industrial production `sts_inpr_m`, HICP `ei_cphi_m`). Joint estimate of the average response of industrial production over months 6–11 to a one-standard-deviation (7.4 bp) monthly spread widening:
+
+| Variant | Average response, months 6–11 | p-value |
+|---|---:|---:|
+| French spread, baseline | −0.42% | 0.23 |
+| French spread, holding the Italian spread fixed | **−0.74%** | **0.04** |
+| … excluding 2020 | −0.60% | 0.02 |
+| Placebo: Italian spread | −0.03% | 0.94 |
+
+France-specific widening is followed by lower industrial production 6–11 months later; the Italian placebo shows nothing, and there is no comparable effect on inflation. This is an association, not a causal estimate, and the 2026 episode is too recent to contribute: the sample ends before the October peak. Results are in `macro/output_spread_v4/`.
 
 ## Method
 
@@ -60,9 +101,14 @@ All test parameters are set in `scripts/00_config.R` before any results are comp
 │   ├── 04_production_update.R    Eurostat industrial production
 │   ├── 05_sovereign_risk_study.R audit, co-movement, lead-lag, cointegration, figures
 │   ├── 06_research_note.Rmd      research note (all numbers read from results)
+│   ├── 07_macro_update.R         December update: spread, events and GDP chart
 │   └── run_all.R                 runs everything in order
-├── data/            raw files go in data/raw/ (not committed; see data/README.md)
-├── docs/            research note (PDF) and figures
+├── macro/
+│   ├── france_spread_followup_v4.r   monthly local projections (spread -> output, inflation)
+│   └── output_spread_v4/             its results (CSV) and session info
+├── data/            raw files go in data/raw/ (not committed; see data/README.md);
+│                    data/macro/ holds INSEE GDP with vintages
+├── docs/            research note (PDF), figures, December event table
 └── output/          generated by the pipeline (not committed)
 ```
 
@@ -77,6 +123,14 @@ source("scripts/run_all.R")
 ```
 
 The note is written to `output/study/research_note_<AS_OF>.html`, and a log to `output/run_log.txt`. Packages used: `readxl`, `zoo`, `ggplot2`, `plotly`, `htmlwidgets`, `eurostat`, `sandwich`, `lmtest`, `urca`, `tseries`, `rmarkdown`, `knitr` (installed automatically if missing). Rendering the note requires pandoc, which comes with RStudio.
+
+The monthly local projections run separately and download their own data from Eurostat and the ECB:
+
+```r
+source("macro/france_spread_followup_v4.r")   # results in macro/output_spread_v4/
+```
+
+The Bundesbank now exports the German yield with metadata lines at the top; keep only the date and value columns, saved as `bbk.csv` with the header `TIME_PERIOD,OBS_VALUE`.
 
 ## Limitations
 

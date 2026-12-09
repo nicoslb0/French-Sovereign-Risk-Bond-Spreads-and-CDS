@@ -1,0 +1,9 @@
+"outcome","variant","window","beta_1sd","lo90","hi90","p","n"
+"lip","FR spread: baseline","6-11",-0.4175,-0.9903,0.1554,0.2318,251
+"lip","FR spread: + IT spread control","6-11",-0.7412,-1.3254,-0.1571,0.0379,251
+"lip","FR + IT control: + COVID dummy","6-11",-0.7454,-1.3467,-0.144,0.0425,251
+"lip","FR + IT control: excl. 2020","6-11",-0.6021,-1.0088,-0.1953,0.0156,240
+"lip","PLACEBO: IT spread","6-11",-0.0328,-0.7631,0.6976,0.9412,251
+"lcp","FR spread: baseline","6-11",0.0675,-0.013,0.148,0.169,251
+"lcp","FR spread: + IT spread control","6-11",-0.0366,-0.1312,0.0579,0.5248,251
+"lcp","PLACEBO: IT spread","6-11",0.1378,0.0119,0.2638,0.0731,251

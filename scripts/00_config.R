@@ -27,7 +27,7 @@ for (d in c(OUT, OUT_PROD, OUT_EVENT, OUT_STUDY,
 # ---------- Research edition ----------
 # Fixed cut-off: observations after AS_OF never enter this edition.
 # Move it forward ONLY together with fresh downloads.
-AS_OF <- as.Date("2026-11-13")
+AS_OF <- as.Date("2026-12-07")   # December update; previous edition: 2026-11-13
 
 # ---------- Raw input files ----------
 # Place the downloaded files in data/raw/ (see data/README.md).
@@ -56,11 +56,24 @@ find_raw <- function(key, required = TRUE) {
 # Announcements after the close take effect on the next trading day.
 # Add an event only after checking its date against a primary source.
 EVENTS <- data.frame(
-  event = c("Moody's rating review (announced after Friday close)"),
-  announced = as.Date(c("2026-10-23")),
-  effective_date = as.Date(c("2026-10-26")),
+  event = c(
+    "Scope: downgrade AA- to A+, outlook stable (Fri, assumed after close)",
+    "Moody's rating review (announced after Friday close)",
+    "INSEE: Q3 GDP flash -0.1% (08:45, before open)",
+    "Fitch: A+ affirmed, outlook to negative (Fri evening)",
+    "INSEE: Q3 GDP revised to -0.2% (08:45, before open)",
+    "S&P: A+ affirmed, outlook to negative (Fri, after close)"
+  ),
+  announced      = as.Date(c("2026-09-18", "2026-10-23", "2026-10-30",
+                             "2026-10-30", "2026-11-27", "2026-11-27")),
+  effective_date = as.Date(c("2026-09-21", "2026-10-26", "2026-10-30",
+                             "2026-11-02", "2026-11-27", "2026-11-30")),
   stringsAsFactors = FALSE
 )
+# Sources: Scope announcement 18 Sep 2026 (scoperatings.com; no release time given);
+# Fitch 30 Oct 2026 (Reuters/AFP: Friday evening); INSEE Informations Rapides
+# n°263 (30 Oct) and Q3 detailed figures (27 Nov), 08:45 Paris;
+# S&P 27 Nov 2026 (Reuters, 4:27pm New York time).
 
 # ---------- Fixed analysis parameters ----------
 PARAMS <- list(

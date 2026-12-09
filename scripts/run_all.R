@@ -14,7 +14,7 @@ RUN_DOWNLOADS <- TRUE
 
 steps <- c("01_import.R", "02_market_analysis.R", "03_event_study.R",
            if (RUN_DOWNLOADS) "04_production_update.R",
-           "05_sovereign_risk_study.R")
+           "05_sovereign_risk_study.R", "07_macro_update.R")
 
 log_file <- file.path(dirname(SCRIPTS), "output", "run_log.txt")
 log_line <- function(...) {
